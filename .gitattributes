@@ -1,0 +1,24 @@
+# Normalize all text files to LF in the repository, regardless of platform.
+* text=auto eol=lf
+
+# Explicitly mark binary assets so they are never modified.
+*.png  binary
+*.jpg  binary
+*.jpeg binary
+*.gif  binary
+*.ico  binary
+*.pdf  binary
+*.pt   binary
+*.pth  binary
+*.onnx binary
+*.ckpt binary
+
+# Lockfiles are generated; keep diffs out of review noise where possible.
+package-lock.json  -diff
+pnpm-lock.yaml     -diff
+yarn.lock          -diff
+poetry.lock        -diff
+
+# Generated protobuf stubs are build artifacts.
+*_pb2.py        linguist-generated=true
+*.pb.go         linguist-generated=true
