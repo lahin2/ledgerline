@@ -1,0 +1,121 @@
+# --------------------------------------------------------------------------
+# Editors / OS
+# --------------------------------------------------------------------------
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*~
+
+# --------------------------------------------------------------------------
+# Go (engine/)
+# --------------------------------------------------------------------------
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+/engine/bin/
+/engine/dist/
+/engine/vendor/
+# Go workspace files
+go.work
+go.work.sum
+# Coverage / profiling
+coverage.out
+*.prof
+
+# --------------------------------------------------------------------------
+# Python (risk/)
+# --------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+dist/
+*.egg-info/
+*.egg
+.eggs/
+.installed.cfg
+pip-wheel-metadata/
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+# Tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+.coverage.*
+htmlcov/
+# Model / training artifacts
+/risk/models/
+/risk/checkpoints/
+/risk/runs/
+*.pt
+*.pth
+*.onnx
+*.ckpt
+wandb/
+.mlflow/
+
+# --------------------------------------------------------------------------
+# Node / TypeScript (sdk/)
+# --------------------------------------------------------------------------
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.pnpm-store/
+# Build output
+/sdk/dist/
+/sdk/build/
+/sdk/lib/
+/sdk/coverage/
+*.tsbuildinfo
+# Package manager lockfile-local caches
+.yarn/cache
+.yarn/install-state.gz
+.pnp.*
+
+# --------------------------------------------------------------------------
+# Environment / secrets
+# --------------------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.crt
+secrets/
+
+# --------------------------------------------------------------------------
+# Generated code
+# --------------------------------------------------------------------------
+# Protobuf / gRPC generated stubs (regenerate via `make proto`)
+/engine/gen/
+/sdk/src/gen/
+*.pb.go
+*.pb.gw.go
+*_pb2.py
+*_pb2_grpc.py
+*.tsbuildinfo
+
+# --------------------------------------------------------------------------
+# Local runtime data
+# --------------------------------------------------------------------------
+/data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+tmp/
