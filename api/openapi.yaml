@@ -1,0 +1,619 @@
+openapi: 3.1.0
+info:
+  title: Ledgerline API
+  version: 0.1.0
+  description: >
+    Public HTTP surface for Ledgerline, a distributed multi-currency ledger and
+    micro-payment gateway. Every mutating request MUST carry an
+    `Idempotency-Key` header. Charges and transfers are risk-scored before any
+    ledger write occurs; a denied request returns 422 and posts nothing.
+  contact:
+    name: Ledgerline
+    url: https://github.com/lahin2/ledgerline
+servers:
+  - url: https://api.ledgerline.dev
+    description: Production
+  - url: http://localhost:8080
+    description: Local development
+
+security:
+  - bearerAuth: []
+
+tags:
+  - name: charges
+    description: Capture funds from a payment source into a wallet.
+  - name: wallets
+    description: Manage per-currency wallets and read balances.
+  - name: transfers
+    description: Move funds between wallets, including cross-currency.
+
+paths:
+  /v1/charges:
+    post:
+      tags: [charges]
+      operationId: createCharge
+      summary: Create a charge
+      description: >
+        Evaluates risk and, on an `allow` decision, posts a balanced journal
+        entry crediting the destination wallet. Idempotent on `Idempotency-Key`.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChargeRequest"
+      responses:
+        "201":
+          description: Charge created and posted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Charge"
+        "200":
+          description: Replayed response for a repeated idempotency key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Charge"
+        "202":
+          description: Charge accepted but held for manual review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Charge"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /v1/charges/{charge_id}:
+    get:
+      tags: [charges]
+      operationId: getCharge
+      summary: Retrieve a charge
+      parameters:
+        - $ref: "#/components/parameters/ChargeId"
+      responses:
+        "200":
+          description: The charge.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Charge"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /v1/charges/{charge_id}/refunds:
+    post:
+      tags: [charges]
+      operationId: refundCharge
+      summary: Refund a charge (full or partial)
+      parameters:
+        - $ref: "#/components/parameters/ChargeId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefundChargeRequest"
+      responses:
+        "201":
+          description: Refund posted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Charge"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /v1/wallets:
+    post:
+      tags: [wallets]
+      operationId: createWallet
+      summary: Create a wallet for an account and currency
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateWalletRequest"
+      responses:
+        "201":
+          description: Wallet created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wallet"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        default:
+          $ref: "#/components/responses/Error"
+    get:
+      tags: [wallets]
+      operationId: listWallets
+      summary: List wallets for an account
+      parameters:
+        - name: account_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: A page of wallets.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WalletList"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /v1/wallets/{wallet_id}:
+    get:
+      tags: [wallets]
+      operationId: getWallet
+      summary: Retrieve a wallet
+      parameters:
+        - $ref: "#/components/parameters/WalletId"
+      responses:
+        "200":
+          description: The wallet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Wallet"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /v1/wallets/{wallet_id}/balance:
+    get:
+      tags: [wallets]
+      operationId: getWalletBalance
+      summary: Retrieve the balance of a wallet
+      parameters:
+        - $ref: "#/components/parameters/WalletId"
+      responses:
+        "200":
+          description: The wallet balance.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Balance"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /v1/transfers:
+    post:
+      tags: [transfers]
+      operationId: createTransfer
+      summary: Create a transfer between wallets
+      description: >
+        Moves funds between two wallets. When currencies differ, the transfer is
+        atomic, records the exact FX rate, and balances per currency.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTransferRequest"
+      responses:
+        "201":
+          description: Transfer posted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transfer"
+        "200":
+          description: Replayed response for a repeated idempotency key.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transfer"
+        "202":
+          description: Transfer accepted but held for manual review.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transfer"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/UnprocessableEntity"
+        default:
+          $ref: "#/components/responses/Error"
+    get:
+      tags: [transfers]
+      operationId: listTransfers
+      summary: List transfers for a wallet
+      parameters:
+        - name: wallet_id
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: "#/components/parameters/PageSize"
+        - $ref: "#/components/parameters/PageToken"
+      responses:
+        "200":
+          description: A page of transfers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransferList"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /v1/transfers/{transfer_id}:
+    get:
+      tags: [transfers]
+      operationId: getTransfer
+      summary: Retrieve a transfer
+      parameters:
+        - $ref: "#/components/parameters/TransferId"
+      responses:
+        "200":
+          description: The transfer.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transfer"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        default:
+          $ref: "#/components/responses/Error"
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: >
+        Client-generated unique key. Replays with the same key and body return
+        the original response; reuse with a different body returns 409.
+      schema:
+        type: string
+        maxLength: 255
+    ChargeId:
+      name: charge_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    WalletId:
+      name: wallet_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    TransferId:
+      name: transfer_id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    PageSize:
+      name: page_size
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+    PageToken:
+      name: page_token
+      in: query
+      schema:
+        type: string
+
+  responses:
+    NotFound:
+      description: Resource not found.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Conflict:
+      description: >
+        Idempotency conflict: the key was reused with a different request body,
+        or a concurrent request is still in flight.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    UnprocessableEntity:
+      description: >
+        The request was well-formed but cannot be posted, for example a denied
+        risk decision or an unbalanced/insufficient-funds transfer.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    Error:
+      description: Unexpected error.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Money:
+      type: object
+      required: [amount_minor, currency]
+      properties:
+        amount_minor:
+          type: integer
+          format: int64
+          description: Amount in the currency's minor unit (e.g. cents).
+          example: 10000
+        currency:
+          type: string
+          pattern: "^[A-Z0-9]{3,10}$"
+          description: ISO-4217 code or registered asset code.
+          example: USD
+
+    CreateChargeRequest:
+      type: object
+      required: [amount, destination_wallet_id, source_reference]
+      properties:
+        amount:
+          $ref: "#/components/schemas/Money"
+        destination_wallet_id:
+          type: string
+          format: uuid
+        source_reference:
+          type: string
+          description: Opaque reference to an external payment source.
+        description:
+          type: string
+          maxLength: 512
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+
+    RefundChargeRequest:
+      type: object
+      properties:
+        amount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: Omit for a full refund.
+
+    CreateWalletRequest:
+      type: object
+      required: [account_id, currency]
+      properties:
+        account_id:
+          type: string
+          format: uuid
+        currency:
+          type: string
+          pattern: "^[A-Z0-9]{3,10}$"
+
+    CreateTransferRequest:
+      type: object
+      required: [source_wallet_id, destination_wallet_id, amount]
+      properties:
+        source_wallet_id:
+          type: string
+          format: uuid
+        destination_wallet_id:
+          type: string
+          format: uuid
+        amount:
+          $ref: "#/components/schemas/Money"
+        description:
+          type: string
+          maxLength: 512
+        fx_rate_id:
+          type: string
+          format: uuid
+          description: Optional client-supplied rate; otherwise quoted at execution.
+        metadata:
+          type: object
+          additionalProperties:
+            type: string
+
+    Charge:
+      type: object
+      required: [id, amount, destination_wallet_id, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        idempotency_key:
+          type: string
+        amount:
+          $ref: "#/components/schemas/Money"
+        destination_wallet_id:
+          type: string
+          format: uuid
+        source_reference:
+          type: string
+        status:
+          type: string
+          enum: [pending, succeeded, failed, review, refunded]
+        journal_entry_id:
+          type: string
+          format: uuid
+        risk_decision_id:
+          type: string
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+
+    Wallet:
+      type: object
+      required: [id, account_id, currency, status, balance_minor]
+      properties:
+        id:
+          type: string
+          format: uuid
+        account_id:
+          type: string
+          format: uuid
+        currency:
+          type: string
+        status:
+          type: string
+          enum: [active, frozen, closed]
+        balance_minor:
+          type: integer
+          format: int64
+        hold_minor:
+          type: integer
+          format: int64
+        available_minor:
+          type: integer
+          format: int64
+        version:
+          type: integer
+          format: int64
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    Balance:
+      type: object
+      required: [balance, hold, available]
+      properties:
+        balance:
+          $ref: "#/components/schemas/Money"
+        hold:
+          $ref: "#/components/schemas/Money"
+        available:
+          $ref: "#/components/schemas/Money"
+
+    Transfer:
+      type: object
+      required:
+        [id, source_wallet_id, destination_wallet_id, source_amount, status, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        idempotency_key:
+          type: string
+        source_wallet_id:
+          type: string
+          format: uuid
+        destination_wallet_id:
+          type: string
+          format: uuid
+        source_amount:
+          $ref: "#/components/schemas/Money"
+        destination_amount:
+          $ref: "#/components/schemas/Money"
+        fx_rate:
+          $ref: "#/components/schemas/FxRate"
+        status:
+          type: string
+          enum: [pending, succeeded, failed, review, reversed]
+        journal_entry_id:
+          type: string
+          format: uuid
+        risk_decision_id:
+          type: string
+          format: uuid
+        description:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+
+    FxRate:
+      type: object
+      required: [base_currency, quote_currency, rate_num, rate_den]
+      properties:
+        id:
+          type: string
+          format: uuid
+        base_currency:
+          type: string
+        quote_currency:
+          type: string
+        rate_num:
+          type: integer
+          format: int64
+        rate_den:
+          type: integer
+          format: int64
+        provider:
+          type: string
+        as_of:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+
+    WalletList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Wallet"
+        next_page_token:
+          type: string
+
+    TransferList:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transfer"
+        next_page_token:
+          type: string
+
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable machine-readable error code.
+          example: idempotency_key_reuse
+        message:
+          type: string
+        trace_id:
+          type: string
+        details:
+          type: object
+          additionalProperties: true
