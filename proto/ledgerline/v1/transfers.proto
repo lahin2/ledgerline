@@ -1,0 +1,80 @@
+syntax = "proto3";
+
+package ledgerline.v1;
+
+option go_package = "github.com/lahin2/ledgerline/engine/gen/ledgerline/v1;ledgerv1";
+
+import "google/protobuf/timestamp.proto";
+import "ledgerline/v1/common.proto";
+import "ledgerline/v1/ledger.proto";
+
+// Transfer moves funds between two wallets, possibly across currencies.
+message Transfer {
+  string id = 1;
+  string idempotency_key = 2;
+  string source_wallet_id = 3;
+  string destination_wallet_id = 4;
+  // Amount debited from the source wallet.
+  Money source_amount = 5;
+  // Amount credited to the destination wallet (differs on FX transfers).
+  Money destination_amount = 6;
+  // Exact rate used when source and destination currencies differ.
+  FxRate fx_rate = 7;
+  TransferStatus status = 8;
+  string journal_entry_id = 9;
+  string risk_decision_id = 10;
+  string description = 11;
+  google.protobuf.Timestamp created_at = 12;
+}
+
+enum TransferStatus {
+  TRANSFER_STATUS_UNSPECIFIED = 0;
+  TRANSFER_STATUS_PENDING = 1;
+  TRANSFER_STATUS_SUCCEEDED = 2;
+  TRANSFER_STATUS_FAILED = 3;
+  TRANSFER_STATUS_REVIEW = 4;
+  TRANSFER_STATUS_REVERSED = 5;
+}
+
+message CreateTransferRequest {
+  RequestContext context = 1;
+  string source_wallet_id = 2;
+  string destination_wallet_id = 3;
+  // Amount to debit from the source wallet.
+  Money amount = 4;
+  string description = 5;
+  // Optional client-supplied rate id; if absent the engine quotes at execution.
+  string fx_rate_id = 6;
+  map<string, string> metadata = 7;
+}
+
+message CreateTransferResponse {
+  Transfer transfer = 1;
+  JournalEntry journal_entry = 2;
+}
+
+message GetTransferRequest {
+  string transfer_id = 1;
+}
+
+message GetTransferResponse {
+  Transfer transfer = 1;
+}
+
+message ListTransfersRequest {
+  string wallet_id = 1;
+  TransferStatus status = 2;
+  PaginationRequest pagination = 3;
+}
+
+message ListTransfersResponse {
+  repeated Transfer transfers = 1;
+  PaginationResponse pagination = 2;
+}
+
+service TransfersService {
+  // CreateTransfer evaluates risk and, on allow, posts a balanced transfer.
+  rpc CreateTransfer(CreateTransferRequest) returns (CreateTransferResponse);
+  rpc GetTransfer(GetTransferRequest) returns (GetTransferResponse);
+  rpc ListTransfers(ListTransfersRequest) returns (ListTransfersResponse);
+}

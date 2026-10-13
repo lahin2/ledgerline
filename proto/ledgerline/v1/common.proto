@@ -1,0 +1,92 @@
+syntax = "proto3";
+
+package ledgerline.v1;
+
+option go_package = "github.com/lahin2/ledgerline/engine/gen/ledgerline/v1;ledgerv1";
+
+import "google/protobuf/timestamp.proto";
+
+// Money is an exact monetary amount in minor units (e.g. cents) plus an
+// ISO-4217 (or registered asset) currency code. Floating point is never used
+// on the money path.
+message Money {
+  // Signed amount in the currency's minor unit. In posting context, debits
+  // are negative and credits are positive.
+  int64 amount_minor = 1;
+
+  // Uppercase ISO-4217 code or registered asset code (e.g. "USD", "EUR").
+  string currency = 2;
+}
+
+// RequestContext carries cross-cutting request metadata used for idempotency,
+// tracing, and audit. Every mutating RPC must include one.
+message RequestContext {
+  // Client-supplied idempotency key. Unique within idempotency_scope.
+  string idempotency_key = 1;
+
+  // Namespace that bounds idempotency-key uniqueness (e.g. "account:{id}").
+  string idempotency_scope = 2;
+
+  // W3C trace context / correlation id for distributed tracing.
+  string trace_id = 3;
+}
+
+message PaginationRequest {
+  // Opaque continuation token returned by a previous response.
+  string page_token = 1;
+
+  // Maximum items to return. Server may clamp to an upper bound.
+  int32 page_size = 2;
+}
+
+message PaginationResponse {
+  // Token to fetch the next page; empty when no further pages exist.
+  string next_page_token = 1;
+}
+
+enum AccountType {
+  ACCOUNT_TYPE_UNSPECIFIED = 0;
+  ACCOUNT_TYPE_ASSET = 1;
+  ACCOUNT_TYPE_LIABILITY = 2;
+  ACCOUNT_TYPE_EQUITY = 3;
+  ACCOUNT_TYPE_REVENUE = 4;
+  ACCOUNT_TYPE_EXPENSE = 5;
+}
+
+enum AccountStatus {
+  ACCOUNT_STATUS_UNSPECIFIED = 0;
+  ACCOUNT_STATUS_ACTIVE = 1;
+  ACCOUNT_STATUS_FROZEN = 2;
+  ACCOUNT_STATUS_CLOSED = 3;
+}
+
+enum WalletStatus {
+  WALLET_STATUS_UNSPECIFIED = 0;
+  WALLET_STATUS_ACTIVE = 1;
+  WALLET_STATUS_FROZEN = 2;
+  WALLET_STATUS_CLOSED = 3;
+}
+
+enum EntryKind {
+  ENTRY_KIND_UNSPECIFIED = 0;
+  ENTRY_KIND_CHARGE = 1;
+  ENTRY_KIND_TRANSFER = 2;
+  ENTRY_KIND_PAYOUT = 3;
+  ENTRY_KIND_REFUND = 4;
+  ENTRY_KIND_FX = 5;
+  ENTRY_KIND_ADJUSTMENT = 6;
+}
+
+enum EntryStatus {
+  ENTRY_STATUS_UNSPECIFIED = 0;
+  ENTRY_STATUS_PENDING = 1;
+  ENTRY_STATUS_POSTED = 2;
+  ENTRY_STATUS_REVERSED = 3;
+  ENTRY_STATUS_FAILED = 4;
+}
+
+enum PostingDirection {
+  POSTING_DIRECTION_UNSPECIFIED = 0;
+  POSTING_DIRECTION_DEBIT = 1;
+  POSTING_DIRECTION_CREDIT = 2;
+}

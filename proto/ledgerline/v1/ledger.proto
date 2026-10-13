@@ -1,0 +1,138 @@
+syntax = "proto3";
+
+package ledgerline.v1;
+
+option go_package = "github.com/lahin2/ledgerline/engine/gen/ledgerline/v1;ledgerv1";
+
+import "google/protobuf/timestamp.proto";
+import "ledgerline/v1/common.proto";
+
+// Account is the ownership container for wallets.
+message Account {
+  string id = 1;
+  AccountType type = 2;
+  string owner_type = 3;
+  string owner_id = 4;
+  PostingDirection normal_balance = 5;
+  AccountStatus status = 6;
+  google.protobuf.Timestamp created_at = 7;
+  google.protobuf.Timestamp updated_at = 8;
+}
+
+// Wallet is the unit of balance for one (account, currency) pair.
+message Wallet {
+  string id = 1;
+  string account_id = 2;
+  string currency = 3;
+  WalletStatus status = 4;
+  int64 balance_minor = 5;
+  int64 hold_minor = 6;
+  int64 available_minor = 7;
+  int64 version = 8;
+  google.protobuf.Timestamp created_at = 9;
+  google.protobuf.Timestamp updated_at = 10;
+}
+
+// Posting is a single debit or credit leg of a journal entry.
+message Posting {
+  string id = 1;
+  string journal_entry_id = 2;
+  string wallet_id = 3;
+  string account_id = 4;
+  string currency = 5;
+  int64 amount_minor = 6;
+  PostingDirection direction = 7;
+  // Set when this leg participates in a currency conversion.
+  string fx_rate_id = 8;
+  int32 sequence = 9;
+  google.protobuf.Timestamp created_at = 10;
+}
+
+// JournalEntry is the immutable transaction header.
+message JournalEntry {
+  string id = 1;
+  EntryKind kind = 2;
+  EntryStatus status = 3;
+  // Logical grouping for a multi-currency entry.
+  string currency_group = 4;
+  string description = 5;
+  string risk_decision_id = 6;
+  string idempotency_id = 7;
+  // Self-reference for reversing entries.
+  string reversal_of = 8;
+  repeated Posting postings = 9;
+  google.protobuf.Timestamp occurred_at = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp posted_at = 12;
+}
+
+// FxRate is an exact rational exchange rate between two currencies.
+message FxRate {
+  string id = 1;
+  string base_currency = 2;
+  string quote_currency = 3;
+  int64 rate_num = 4;
+  int64 rate_den = 5;
+  string provider = 6;
+  google.protobuf.Timestamp as_of = 7;
+  google.protobuf.Timestamp fetched_at = 8;
+  google.protobuf.Timestamp expires_at = 9;
+}
+
+message GetAccountRequest {
+  string account_id = 1;
+}
+
+message GetAccountResponse {
+  Account account = 1;
+}
+
+message ListWalletsRequest {
+  string account_id = 1;
+  PaginationRequest pagination = 2;
+}
+
+message ListWalletsResponse {
+  repeated Wallet wallets = 1;
+  PaginationResponse pagination = 2;
+}
+
+message GetJournalEntryRequest {
+  string journal_entry_id = 1;
+}
+
+message GetJournalEntryResponse {
+  JournalEntry journal_entry = 1;
+}
+
+message ListJournalEntriesRequest {
+  string account_id = 1;
+  EntryKind kind = 2;
+  google.protobuf.Timestamp from = 3;
+  google.protobuf.Timestamp to = 4;
+  PaginationRequest pagination = 5;
+}
+
+message ListJournalEntriesResponse {
+  repeated JournalEntry journal_entries = 1;
+  PaginationResponse pagination = 2;
+}
+
+message GetFxRateRequest {
+  string base_currency = 1;
+  string quote_currency = 2;
+}
+
+message GetFxRateResponse {
+  FxRate rate = 1;
+}
+
+// LedgerService exposes read access to the ledger. All mutations happen
+// through the Charges, Wallets, and Transfers services.
+service LedgerService {
+  rpc GetAccount(GetAccountRequest) returns (GetAccountResponse);
+  rpc ListWallets(ListWalletsRequest) returns (ListWalletsResponse);
+  rpc GetJournalEntry(GetJournalEntryRequest) returns (GetJournalEntryResponse);
+  rpc ListJournalEntries(ListJournalEntriesRequest) returns (ListJournalEntriesResponse);
+  rpc GetFxRate(GetFxRateRequest) returns (GetFxRateResponse);
+}

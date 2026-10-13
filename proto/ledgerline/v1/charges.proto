@@ -1,0 +1,76 @@
+syntax = "proto3";
+
+package ledgerline.v1;
+
+option go_package = "github.com/lahin2/ledgerline/engine/gen/ledgerline/v1;ledgerv1";
+
+import "google/protobuf/timestamp.proto";
+import "ledgerline/v1/common.proto";
+import "ledgerline/v1/ledger.proto";
+
+// Charge captures funds from a payment source into a destination wallet.
+message Charge {
+  string id = 1;
+  string idempotency_key = 2;
+  Money amount = 3;
+  string destination_wallet_id = 4;
+  string source_reference = 5;
+  ChargeStatus status = 6;
+  string journal_entry_id = 7;
+  string risk_decision_id = 8;
+  google.protobuf.Timestamp created_at = 9;
+}
+
+enum ChargeStatus {
+  CHARGE_STATUS_UNSPECIFIED = 0;
+  CHARGE_STATUS_PENDING = 1;
+  CHARGE_STATUS_SUCCEEDED = 2;
+  CHARGE_STATUS_FAILED = 3;
+  CHARGE_STATUS_REVIEW = 4;
+  CHARGE_STATUS_REFUNDED = 5;
+}
+
+message CreateChargeRequest {
+  RequestContext context = 1;
+  // Amount to charge, including currency.
+  Money amount = 2;
+  // Wallet that receives the funds.
+  string destination_wallet_id = 3;
+  // Opaque reference to the external payment source (token, card id, ...).
+  string source_reference = 4;
+  string description = 5;
+  // Arbitrary merchant metadata, echoed back on the charge.
+  map<string, string> metadata = 6;
+}
+
+message CreateChargeResponse {
+  Charge charge = 1;
+  JournalEntry journal_entry = 2;
+}
+
+message GetChargeRequest {
+  string charge_id = 1;
+}
+
+message GetChargeResponse {
+  Charge charge = 1;
+}
+
+message RefundChargeRequest {
+  RequestContext context = 1;
+  string charge_id = 2;
+  // Optional partial refund amount; empty means full refund.
+  Money amount = 3;
+}
+
+message RefundChargeResponse {
+  Charge charge = 1;
+  JournalEntry journal_entry = 2;
+}
+
+service ChargesService {
+  // CreateCharge evaluates risk and, on allow, posts a charge to the ledger.
+  rpc CreateCharge(CreateChargeRequest) returns (CreateChargeResponse);
+  rpc GetCharge(GetChargeRequest) returns (GetChargeResponse);
+  rpc RefundCharge(RefundChargeRequest) returns (RefundChargeResponse);
+}

@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package ledgerline.v1;
+
+option go_package = "github.com/lahin2/ledgerline/engine/gen/ledgerline/v1;ledgerv1";
+
+import "google/protobuf/timestamp.proto";
+import "ledgerline/v1/common.proto";
+
+// RiskDecision is the persisted output of the Python scorer. The engine must
+// hold an allow decision before it may post any journal entry.
+message RiskDecision {
+  string id = 1;
+  string subject_type = 2;
+  string subject_ref = 3;
+  // Probability of fraud in [0, 1].
+  double score = 4;
+  Decision decision = 5;
+  string model_version = 6;
+  int32 latency_ms = 7;
+  google.protobuf.Timestamp created_at = 8;
+}
+
+enum Decision {
+  DECISION_UNSPECIFIED = 0;
+  DECISION_ALLOW = 1;
+  DECISION_REVIEW = 2;
+  DECISION_DENY = 3;
+}
+
+message ScoreChargeRequest {
+  RequestContext context = 1;
+  Money amount = 2;
+  string source_reference = 3;
+  string account_id = 4;
+  // Optional caller-provided features; server enriches before scoring.
+  map<string, double> features = 5;
+}
+
+message ScoreTransferRequest {
+  RequestContext context = 1;
+  Money amount = 2;
+  string source_wallet_id = 3;
+  string destination_wallet_id = 4;
+  map<string, double> features = 5;
+}
+
+message ScoreResponse {
+  RiskDecision decision = 1;
+}
+
+// RiskService is the internal contract the Go engine calls before commit.
+service RiskService {
+  rpc ScoreCharge(ScoreChargeRequest) returns (ScoreResponse);
+  rpc ScoreTransfer(ScoreTransferRequest) returns (ScoreResponse);
+}

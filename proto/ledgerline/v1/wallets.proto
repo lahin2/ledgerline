@@ -1,0 +1,68 @@
+syntax = "proto3";
+
+package ledgerline.v1;
+
+option go_package = "github.com/lahin2/ledgerline/engine/gen/ledgerline/v1;ledgerv1";
+
+import "ledgerline/v1/common.proto";
+import "ledgerline/v1/ledger.proto";
+
+message CreateWalletRequest {
+  RequestContext context = 1;
+  string account_id = 2;
+  // Currency for the new wallet (ISO-4217 or registered asset code).
+  string currency = 3;
+}
+
+message CreateWalletResponse {
+  Wallet wallet = 1;
+}
+
+message GetWalletRequest {
+  string wallet_id = 1;
+}
+
+message GetWalletResponse {
+  Wallet wallet = 1;
+}
+
+message ListWalletsForAccountRequest {
+  string account_id = 1;
+  PaginationRequest pagination = 2;
+}
+
+message ListWalletsForAccountResponse {
+  repeated Wallet wallets = 1;
+  PaginationResponse pagination = 2;
+}
+
+message GetBalanceRequest {
+  string wallet_id = 1;
+}
+
+message GetBalanceResponse {
+  // Settled balance.
+  Money balance = 1;
+  // Funds reserved by pending authorizations.
+  Money hold = 2;
+  // balance - hold.
+  Money available = 3;
+}
+
+message UpdateWalletStatusRequest {
+  RequestContext context = 1;
+  string wallet_id = 2;
+  WalletStatus status = 3;
+}
+
+message UpdateWalletStatusResponse {
+  Wallet wallet = 1;
+}
+
+service WalletsService {
+  rpc CreateWallet(CreateWalletRequest) returns (CreateWalletResponse);
+  rpc GetWallet(GetWalletRequest) returns (GetWalletResponse);
+  rpc ListWalletsForAccount(ListWalletsForAccountRequest) returns (ListWalletsForAccountResponse);
+  rpc GetBalance(GetBalanceRequest) returns (GetBalanceResponse);
+  rpc UpdateWalletStatus(UpdateWalletStatusRequest) returns (UpdateWalletStatusResponse);
+}
