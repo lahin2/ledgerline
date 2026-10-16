@@ -101,11 +101,17 @@ type Account struct {
 
 func (a Account) clone() Account {
 	out := a
-	if a.Metadata != nil {
-		out.Metadata = make(map[string]string, len(a.Metadata))
-		for k, v := range a.Metadata {
-			out.Metadata[k] = v
-		}
+	out.Metadata = cloneMetadata(a.Metadata)
+	return out
+}
+
+func cloneMetadata(in map[string]string) map[string]string {
+	if in == nil {
+		return nil
+	}
+	out := make(map[string]string, len(in))
+	for k, v := range in {
+		out[k] = v
 	}
 	return out
 }

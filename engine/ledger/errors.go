@@ -44,4 +44,19 @@ var (
 	// ErrIdempotencyInFlight is returned when an identical request is still
 	// executing under the same key.
 	ErrIdempotencyInFlight = errors.New("ledger: request with this idempotency key is in flight")
+	// ErrUnknownAccount is returned when a posting or request references an
+	// account that was never registered.
+	ErrUnknownAccount = errors.New("ledger: unknown account")
+	// ErrDuplicateAccount is returned when creating an account whose ID is
+	// already registered.
+	ErrDuplicateAccount = errors.New("ledger: account already exists")
+	// ErrAccountNotActive is returned when posting against a frozen or
+	// closed account.
+	ErrAccountNotActive = errors.New("ledger: account is not active")
+	// ErrInsufficientFunds is returned when an entry would push a wallet of
+	// a no-overdraft account below zero.
+	ErrInsufficientFunds = errors.New("ledger: insufficient funds")
+	// ErrUnknownEntry is returned when a journal entry ID is not in the
+	// ledger.
+	ErrUnknownEntry = errors.New("ledger: unknown journal entry")
 )

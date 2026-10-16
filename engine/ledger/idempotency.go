@@ -104,9 +104,9 @@ func WithIdempotencyTTL(ttl time.Duration) IdempotencyOption {
 	}
 }
 
-// WithIdempotencyLease sets the default in-flight lease applied when Begin is
-// not given an explicit lease.
-func WithIdempotencyLease(lease time.Duration) IdempotencyOption {
+// WithDefaultLease sets the in-flight lease applied when Begin is not given
+// an explicit lease.
+func WithDefaultLease(lease time.Duration) IdempotencyOption {
 	return func(s *IdempotencyStore) {
 		if lease > 0 {
 			s.lease = lease
