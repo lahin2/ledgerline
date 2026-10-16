@@ -436,10 +436,10 @@ func TestPostIdempotentReplay(t *testing.T) {
 	fund(t, l, "alice", "USD", 10000)
 
 	req := PostRequest{
-		Kind:            KindTransfer,
-		Description:     "rent",
-		Postings:        []Posting{mustPosting("alice", "USD", -2500), mustPosting("bob", "USD", 2500)},
-		IdempotencyKey:  "pay-rent-2026-02",
+		Kind:             KindTransfer,
+		Description:      "rent",
+		Postings:         []Posting{mustPosting("alice", "USD", -2500), mustPosting("bob", "USD", 2500)},
+		IdempotencyKey:   "pay-rent-2026-02",
 		IdempotencyScope: "account:alice",
 	}
 	first := mustPost(t, l, req)
@@ -495,9 +495,9 @@ func TestPostIdempotencyScopesAreIndependent(t *testing.T) {
 	fund(t, l, "alice", "USD", 10000)
 
 	req := PostRequest{
-		Kind:            KindTransfer,
-		Postings:        []Posting{mustPosting("alice", "USD", -100), mustPosting("bob", "USD", 100)},
-		IdempotencyKey:  "shared-key-text",
+		Kind:             KindTransfer,
+		Postings:         []Posting{mustPosting("alice", "USD", -100), mustPosting("bob", "USD", 100)},
+		IdempotencyKey:   "shared-key-text",
 		IdempotencyScope: "account:alice",
 	}
 	mustPost(t, l, req)

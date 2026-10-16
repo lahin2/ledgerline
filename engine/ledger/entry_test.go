@@ -149,8 +149,8 @@ func TestValidateEntry(t *testing.T) {
 			want: ErrInvalidWallet,
 		},
 		{
-			name: "self transfer balances",
-			kind: KindTransfer,
+			name:     "self transfer balances",
+			kind:     KindTransfer,
 			postings: []Posting{mustPosting("alice", "USD", -5), mustPosting("alice", "USD", 5)},
 		},
 	}

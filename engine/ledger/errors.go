@@ -59,4 +59,9 @@ var (
 	// ErrUnknownEntry is returned when a journal entry ID is not in the
 	// ledger.
 	ErrUnknownEntry = errors.New("ledger: unknown journal entry")
+	// ErrEntryAlreadyReversed is returned when reversing an entry that a
+	// reversing entry already corrects.
+	ErrEntryAlreadyReversed = errors.New("ledger: journal entry already reversed")
+	// ErrCannotReverseReversal is returned when reversing a reversing entry.
+	ErrCannotReverseReversal = errors.New("ledger: reversing entry cannot itself be reversed")
 )

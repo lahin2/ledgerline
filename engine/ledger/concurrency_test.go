@@ -32,9 +32,9 @@ func TestConcurrentTransfersConserveTotal(t *testing.T) {
 					from, to = to, from
 				}
 				_, err := l.Post(PostRequest{
-					Kind:            KindTransfer,
-					Postings:        []Posting{mustPosting(from, "USD", -amount), mustPosting(to, "USD", amount)},
-					IdempotencyKey:  fmt.Sprintf("w%d-i%d", w, i),
+					Kind:             KindTransfer,
+					Postings:         []Posting{mustPosting(from, "USD", -amount), mustPosting(to, "USD", amount)},
+					IdempotencyKey:   fmt.Sprintf("w%d-i%d", w, i),
 					IdempotencyScope: "test",
 				})
 				if err != nil {
@@ -125,10 +125,10 @@ func TestConcurrentSameIdempotencyKeyPostsOnce(t *testing.T) {
 	fund(t, l, "alice", "USD", 10000)
 
 	req := PostRequest{
-		Kind:            KindTransfer,
-		Description:     "single-flight payment",
-		Postings:        []Posting{mustPosting("alice", "USD", -500), mustPosting("bob", "USD", 500)},
-		IdempotencyKey:  "single-flight",
+		Kind:             KindTransfer,
+		Description:      "single-flight payment",
+		Postings:         []Posting{mustPosting("alice", "USD", -500), mustPosting("bob", "USD", 500)},
+		IdempotencyKey:   "single-flight",
 		IdempotencyScope: "account:alice",
 	}
 
@@ -244,9 +244,9 @@ func TestConcurrentReadersSeeBalancedSnapshots(t *testing.T) {
 					from, to = to, from
 				}
 				if _, err := l.Post(PostRequest{
-					Kind:            KindTransfer,
-					Postings:        []Posting{mustPosting(from, "USD", -10), mustPosting(to, "USD", 10)},
-					IdempotencyKey:  fmt.Sprintf("r%d-i%d", w, i),
+					Kind:             KindTransfer,
+					Postings:         []Posting{mustPosting(from, "USD", -10), mustPosting(to, "USD", 10)},
+					IdempotencyKey:   fmt.Sprintf("r%d-i%d", w, i),
 					IdempotencyScope: "test",
 				}); err != nil {
 					t.Errorf("writer %d: %v", w, err)

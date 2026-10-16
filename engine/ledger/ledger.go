@@ -70,6 +70,7 @@ type Ledger struct {
 	wallets    map[WalletKey]*walletState
 	entries    []JournalEntry
 	entryIndex map[string]int
+	reversedBy map[string]string
 	idem       *IdempotencyStore
 	now        func() time.Time
 	lease      time.Duration
@@ -82,6 +83,7 @@ func NewLedger(opts ...Option) *Ledger {
 		accounts:   make(map[string]Account),
 		wallets:    make(map[WalletKey]*walletState),
 		entryIndex: make(map[string]int),
+		reversedBy: make(map[string]string),
 		now:        time.Now,
 		lease:      defaultIdempotencyLease,
 	}
@@ -268,6 +270,25 @@ func (l *Ledger) Entries() []JournalEntry {
 	return out
 }
 
+// IsReversed reports whether an entry has been corrected by a reversing
+// entry. The original entry itself is never modified.
+func (l *Ledger) IsReversed(id string) bool {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
+	_, ok := l.reversedBy[id]
+	return ok
+}
+
+// ReversingEntry returns the ID of the entry that reverses the given entry.
+func (l *Ledger) ReversingEntry(id string) (string, bool) {
+	l.mu.RLock()
+	defer l.mu.RUnlock()
+
+	reversal, ok := l.reversedBy[id]
+	return reversal, ok
+}
+
 // IdempotencyStore returns the store guarding this ledger's mutations.
 func (l *Ledger) IdempotencyStore() *IdempotencyStore { return l.idem }
 
@@ -315,13 +336,96 @@ func (l *Ledger) Post(req PostRequest) (*PostResult, error) {
 		return l.replayLocked(res.replayID)
 	}
 
-	entry, err := l.commitLocked(req, postings)
+	entry, err := l.commitLocked(req, postings, "")
 	if err != nil {
 		l.finalizeLocked(res, "", err)
 		return nil, err
 	}
 	l.finalizeLocked(res, entry.ID, nil)
 	return &PostResult{Entry: entry}, nil
+}
+
+// ReverseRequest asks the ledger to correct a posted entry with a new
+// reversing entry, guarded by its own idempotency key.
+type ReverseRequest struct {
+	EntryID string
+	// Description overrides the default "reversal of <id>" memo.
+	Description      string
+	IdempotencyKey   string
+	IdempotencyScope string
+}
+
+// Reverse posts a balanced adjustment entry that negates every posting of an
+// existing entry, returning affected balances to their pre-entry state when
+// funds still allow it. History is never rewritten: the original entry stays
+// untouched and the new entry records the link in ReversalOf. Each entry can
+// be reversed at most once, and a reversing entry cannot itself be reversed.
+func (l *Ledger) Reverse(req ReverseRequest) (*PostResult, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+
+	scope, key := normalizeScope(req.IdempotencyScope), req.IdempotencyKey
+	res, err := l.reserveLocked(scope, key, reverseFingerprint(req))
+	if err != nil {
+		return nil, err
+	}
+	if res.replayed {
+		return l.replayLocked(res.replayID)
+	}
+
+	entry, err := l.reverseLocked(req)
+	if err != nil {
+		l.finalizeLocked(res, "", err)
+		return nil, err
+	}
+	l.finalizeLocked(res, entry.ID, nil)
+	return &PostResult{Entry: entry}, nil
+}
+
+// reverseLocked builds and commits the negation of an entry. The write lock
+// must be held.
+func (l *Ledger) reverseLocked(req ReverseRequest) (*JournalEntry, error) {
+	idx, ok := l.entryIndex[req.EntryID]
+	if !ok {
+		return nil, fmt.Errorf("%w: %s", ErrUnknownEntry, req.EntryID)
+	}
+	original := l.entries[idx]
+	if _, done := l.reversedBy[original.ID]; done {
+		return nil, fmt.Errorf("%w: %s", ErrEntryAlreadyReversed, original.ID)
+	}
+	if original.ReversalOf != "" {
+		return nil, fmt.Errorf("%w: %s reverses %s", ErrCannotReverseReversal, original.ID, original.ReversalOf)
+	}
+
+	negated := make([]Posting, 0, len(original.Postings))
+	for _, p := range original.Postings {
+		amount, err := p.Amount.Negate()
+		if err != nil {
+			return nil, err
+		}
+		negated = append(negated, Posting{
+			Wallet:    p.Wallet,
+			Amount:    amount,
+			Direction: directionFor(amount.Minor),
+			FxRateID:  p.FxRateID,
+		})
+	}
+	description := req.Description
+	if description == "" {
+		description = "reversal of " + original.ID
+	}
+	entry, err := l.commitLocked(PostRequest{
+		Kind:          KindAdjustment,
+		Description:   description,
+		CurrencyGroup: original.CurrencyGroup,
+		OccurredAt:    original.OccurredAt,
+		Postings:      negated,
+	}, normalizePostings(negated), original.ID)
+	if err != nil {
+		return nil, err
+	}
+	l.reversedBy[original.ID] = entry.ID
+	return entry, nil
 }
 
 // reservation tracks the idempotency outcome of one mutating call.
@@ -387,10 +491,11 @@ func (l *Ledger) finalizeLocked(r reservation, entryID string, opErr error) {
 }
 
 // commitLocked validates an entry and, only if every rule holds, appends it
-// and applies the resulting balances. The write lock must be held. All
-// validation runs before the first mutation, so a rejected entry leaves the
-// ledger unchanged.
-func (l *Ledger) commitLocked(req PostRequest, postings []Posting) (*JournalEntry, error) {
+// and applies the resulting balances. reversalOf links a reversing entry to
+// the entry it corrects and must be empty otherwise. The write lock must be
+// held. All validation runs before the first mutation, so a rejected entry
+// leaves the ledger unchanged.
+func (l *Ledger) commitLocked(req PostRequest, postings []Posting, reversalOf string) (*JournalEntry, error) {
 	if err := ValidateEntry(req.Kind, postings); err != nil {
 		return nil, err
 	}
@@ -439,6 +544,7 @@ func (l *Ledger) commitLocked(req PostRequest, postings []Posting) (*JournalEntr
 		Kind:          req.Kind,
 		CurrencyGroup: req.CurrencyGroup,
 		Description:   req.Description,
+		ReversalOf:    reversalOf,
 		Postings:      postings,
 		OccurredAt:    occurred,
 		CreatedAt:     now,
@@ -477,4 +583,9 @@ func requestFingerprint(req PostRequest) [sha256.Size]byte {
 		fmt.Fprintf(&b, "\x00%s|%s|%d|%s", p.Wallet.AccountID, p.Wallet.Currency, p.Amount.Minor, p.FxRateID)
 	}
 	return sha256.Sum256([]byte(b.String()))
+}
+
+// reverseFingerprint hashes a reversal request for idempotency purposes.
+func reverseFingerprint(req ReverseRequest) [sha256.Size]byte {
+	return sha256.Sum256([]byte("reverse\x00" + req.EntryID + "\x00" + req.Description))
 }
