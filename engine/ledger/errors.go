@@ -31,4 +31,17 @@ var (
 	// ErrUnbalancedEntry is returned when an entry's postings do not sum to
 	// zero for every currency.
 	ErrUnbalancedEntry = errors.New("ledger: postings do not balance per currency")
+	// ErrInvalidIdempotencyKey is returned when a scope or key is empty.
+	ErrInvalidIdempotencyKey = errors.New("ledger: invalid idempotency key")
+	// ErrUnknownIdempotencyRecord is returned when finalizing a key that was
+	// never reserved.
+	ErrUnknownIdempotencyRecord = errors.New("ledger: unknown idempotency record")
+	// ErrInvalidIdempotencyState is returned on an illegal record transition.
+	ErrInvalidIdempotencyState = errors.New("ledger: invalid idempotency state")
+	// ErrIdempotencyKeyReuse is returned when a key is reused with a
+	// different request payload.
+	ErrIdempotencyKeyReuse = errors.New("ledger: idempotency key reused with a different request")
+	// ErrIdempotencyInFlight is returned when an identical request is still
+	// executing under the same key.
+	ErrIdempotencyInFlight = errors.New("ledger: request with this idempotency key is in flight")
 )
