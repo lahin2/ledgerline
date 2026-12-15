@@ -1,13 +1,14 @@
-"""Console entrypoint for the Ledgerline risk service (Day 1 scaffold)."""
+"""Console entrypoint for the Ledgerline risk HTTP service."""
 
 from __future__ import annotations
 
-from . import __version__
+from .server import main
 
 
-def main() -> None:
-    print(f"ledgerline risk {__version__}: scorer not implemented yet")
+def run() -> None:
+    """Run the scoring server (kept as a stable console-script target)."""
+    main()
 
 
 if __name__ == "__main__":
-    main()
+    run()
