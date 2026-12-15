@@ -31,6 +31,10 @@ dependencies = [
 # PyTorch is isolated so CPU/GPU and platform-specific wheels can be pinned
 # per environment without forcing it on every consumer.
 model = ["torch>=2.3"]
+server = [
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+]
 dev = [
   "pytest>=8.2",
   "pytest-cov>=5.0",
@@ -40,7 +44,8 @@ dev = [
 ]
 
 [project.scripts]
-ledgerline-risk = "ledgerline_risk.__main__:main"
+ledgerline-risk = "ledgerline_risk.__main__:run"
+ledgerline-risk-train = "ledgerline_risk.training:main"
 
 [project.urls]
 Repository = "https://github.com/lahin2/ledgerline"
