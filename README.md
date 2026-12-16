@@ -1,4 +1,4 @@
-# Ledgerline
+﻿# Ledgerline
 
 A distributed, multi-currency ledger and micro-payment gateway.
 
@@ -7,82 +7,108 @@ change is recorded as a balanced, append-only journal entry, every mutating API
 call is guarded by an idempotency key, and every transaction is scored for fraud
 risk **before** it is allowed to touch the ledger.
 
-> **Status: Day 1 — architecture and scaffolding.** This repository currently
-> contains the interface contracts (protobuf + OpenAPI), the documented data
-> model, and empty project skeletons. Ledger logic is intentionally not
-> implemented yet.
+**Status:** Days 1–4 complete (architecture/contracts, ledger engine + HTTP API, risk scorer, TypeScript SDK, and integration/CI coverage).
 
-## Repository layout
-
-| Path                     | Language          | Purpose                                                        |
-| ------------------------ | ----------------- | -------------------------------------------------------------- |
-| `engine/`                | Go                | Ledger + API engine: double-entry core, gRPC/REST surface       |
-| `risk/`                  | Python (PyTorch)  | Fraud scoring service, called synchronously before ledger writes |
-| `sdk/`                   | TypeScript        | Client SDK generated around the OpenAPI/gRPC contracts          |
-| `proto/ledgerline/v1/`   | Protobuf          | Canonical service and message definitions (source of truth)     |
-| `api/`                   | OpenAPI 3.1       | Public HTTP contract for `/v1/charges`, `/v1/wallets`, `/v1/transfers` |
-| `docs/`                  | Markdown          | Architecture and schema design                                  |
-
-## Architecture at a glance
+## Architecture
 
 ```
-                 ┌────────────┐        ┌──────────────┐
-  client ──────▶ │  API edge  │ ─────▶ │  Risk (Py)   │  score BEFORE write
- (SDK / HTTP)    │  (Go)      │        │  scorer      │
-                 └─────┬──────┘        └──────┬───────┘
-                       │ allow / deny         │ score, reasons
-                       ▼                      │
-                 ┌─────────────────────────────────────┐
-                 │           Ledger engine (Go)         │
-                 │  double-entry journal, idempotency,  │
-                 │  multi-currency postings, FX rates   │
-                 └───────────────┬─────────────────────┘
-                                 ▼
-                      append-only ledger store
+                 +------------------+        +-------------------+
+  client -------->  API edge (Go)  +------->  Risk (Python)    |  score BEFORE write
+ (SDK / HTTP)    |  ledgerd        |        |  FastAPI scorer   |
+                 +---------+--------+        +---------+---------+
+                           | allow / deny              | score, reasons
+                           v                           v
+                 +----------------------------------------------+
+                 |            Ledger engine (Go)                |
+                 |  double-entry journal, idempotency,          |
+                 |  multi-currency wallets, FX-aware model      |
+                 +----------------------+-----------------------+
+                                        |
+                            append-only in-memory ledger
 ```
 
 ### Core principles
 
-1. **Double-entry, always balanced.** Every transaction is a *journal entry*
-   made of two or more *postings*. The sum of debits equals the sum of credits
-   per currency. Money is never created or destroyed; accounts only move from
-   one state to another.
-2. **Idempotency before effects.** Every mutating request carries an
-   `Idempotency-Key`. The engine records the key and the resulting response in
-   an *idempotency record* inside the same transaction as the journal write, so
-   retries return the original result instead of double-posting.
-3. **Risk scoring before ledger writes.** A charge/transfer is submitted to the
-   PyTorch scorer first. Only an `allow` decision may proceed to the ledger; the
-   decision and feature snapshot are persisted for audit and replay.
-4. **Multi-currency by construction.** Balances are tracked per
-   `(account, currency)` wallet. Cross-currency transfers are atomic and record
-   the exact FX rate, source of rate, and both legs of the conversion.
-5. **Append-only history.** Journals and postings are immutable. Corrections are
-   made with *reversing entries*, never by mutating history.
+1. **Double-entry, always balanced.** Every transaction is a journal entry made of postings whose debits and credits balance per currency. Corrections are made with reversing entries, not mutation.
+2. **Idempotency before effects.** Mutating requests carry an `Idempotency-Key`. The engine records/replays results so retries do not double-post.
+3. **Risk scoring before ledger writes.** Charges/transfers are scored first; only an allow decision proceeds to posting (the Go API supports a risk scorer via `LEDGERLINE_RISK_URL`).
+4. **Multi-currency by construction.** Balances are tracked per `(account, currency)` wallet. The model includes FX-aware transfer fields.
+5. **Append-only history.** Journal entries/postings are immutable.
 
-## Contracts as the source of truth
+## Repository layout
 
-- `proto/ledgerline/v1/*.proto` defines the internal gRPC surface and the shared
-  message types.
-- `api/openapi.yaml` defines the public HTTP surface (`/v1/charges`,
-  `/v1/wallets`, `/v1/transfers`).
-- `docs/architecture.md` defines the persistent schema: accounts, wallets,
-  journal entries, postings, idempotency records, and FX rates.
+| Path | Language | Purpose |
+| --- | --- | --- |
+| `engine/` | Go | Ledger core (`ledger/`) and HTTP API server (`httpapi/`, `cmd/ledgerd`) |
+| `risk/` | Python | Fraud scoring service (FastAPI) with rule/model scoring and training scripts |
+| `sdk/` | TypeScript | Typed fetch-based client for the public HTTP contract |
+| `proto/ledgerline/v1/` | Protobuf | Canonical service/message definitions (source of truth) |
+| `api/openapi.yaml` | OpenAPI 3.1 | Public HTTP contract |
+| `docs/` | Markdown | Architecture and schema design |
+| `tests/integration/` | Node | End-to-end test that builds/starts `ledgerd` and exercises it via the SDK |
 
-## Getting started
+## Running services
 
 Prerequisites: Go 1.22+, Python 3.11+, Node 20+.
 
-```bash
-# Go engine
-cd engine && go run ./cmd/ledgerd
+### Go engine (`ledgerd`)
 
-# Python risk service
-cd risk && pip install -e ".[dev]"
-
-# TypeScript SDK
-cd sdk && npm install && npm run build
+```powershell
+cd engine
+go run ./cmd/ledgerd
 ```
 
-See `docs/architecture.md` for the data model and `api/openapi.yaml` for the
-HTTP contract.
+Environment:
+- `LEDGERLINE_HTTP_ADDR` (default `:8080`)
+- `LEDGERLINE_RISK_URL` (optional; when set, ledgerd calls `POST {url}/v1/risk/score` before writes)
+
+### Python risk service
+
+```powershell
+cd risk
+python -m venv .venv
+. .venv/Scripts/activate
+pip install -e ".[server,dev]"
+python -m ledgerline_risk
+# or: uvicorn ledgerline_risk.server:app --host 127.0.0.1 --port 8090
+```
+
+Optional: `LEDGERLINE_RISK_MODEL` points to a trained `.pt` model (falls back to rules when absent).
+
+### TypeScript SDK
+
+```powershell
+cd sdk
+npm install
+npm run build
+```
+
+Use against a running engine:
+
+```ts
+import { LedgerlineClient } from "@ledgerline/sdk";
+const client = new LedgerlineClient({ baseUrl: "http://localhost:8080" });
+```
+
+## Tests
+
+```powershell
+# Go engine
+cd engine
+go test ./...
+
+# Python risk
+cd risk
+pytest -q
+
+# TypeScript SDK
+cd sdk
+npm test
+
+# End-to-end integration (builds/starts ledgerd, uses SDK; skips gracefully if Go is unavailable)
+node --test tests/integration/ledgerd_sdk.test.mjs
+```
+
+## CI
+
+GitHub Actions workflow: `.github/workflows/ci.yml` runs Go tests, Python tests, and Node (SDK build/tests + integration test).
