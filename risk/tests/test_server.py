@@ -29,6 +29,9 @@ def test_score_endpoint_matches_contract_shape() -> None:
             "amount": {"amount_minor": 1_000, "currency": "USD"},
             "destination_wallet_id": "wallet-1",
             "source_reference": "charge-ref",
+            # Pin a daytime UTC timestamp so the off_hours rule (23:00-05:00 UTC)
+            # cannot change the expected score depending on when the suite runs.
+            "timestamp": "2026-01-02T12:00:00Z",
         },
     )
     assert response.status_code == 200
